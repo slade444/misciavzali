@@ -127,6 +127,26 @@ textarea{width:100%;box-sizing:border-box;min-height:90px;background:var(--bg);b
 .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted);margin-bottom:12px}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:5px}
 .seats{--sz:18px;--gp:3px;display:grid;gap:var(--gp);width:max-content;margin:0 auto}
+.an-btn{background:linear-gradient(135deg,#7b5cff,#ff7ab6);box-shadow:0 4px 14px -4px rgb(123 92 255 / .6)}
+.an-dlg{max-width:min(1200px,100%)}
+.an-month{min-width:130px;text-align:center;font-family:var(--display);font-size:15px}
+.an-legend{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.an-legend button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:999px;border:1px solid var(--line);font-size:13px;font-weight:600}
+.an-legend button i{width:11px;height:11px;border-radius:50%}
+.an-legend button b{font-variant-numeric:tabular-nums;color:var(--muted);font-weight:600}
+.an-legend button.off{opacity:.4;text-decoration:line-through}
+.an-chart{position:relative;width:100%;overflow-x:auto}
+.an-chart svg{display:block;width:100%;min-width:760px;height:auto;overflow:visible}
+.an-chart .grid{stroke:var(--line);stroke-width:1}
+.an-chart .ax{fill:var(--muted);font-size:11px;font-family:var(--body);font-variant-numeric:tabular-nums}
+.an-chart .ax.we{fill:var(--accent);font-weight:700}
+.an-chart .ln{fill:none;stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round}
+.an-chart .hov{stroke:var(--muted);stroke-dasharray:3 3}
+.an-tip{position:fixed;z-index:40;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 11px;font-size:13px;box-shadow:0 8px 24px rgb(0 0 0 / .35);font-variant-numeric:tabular-nums}
+.an-tip b{display:block;margin-bottom:4px}
+.an-tip div{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.an-tip i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+.an-empty{padding:40px 10px;text-align:center;color:var(--muted)}
 .tab-m{font-weight:500;opacity:.75;font-variant-numeric:tabular-nums}
 .seat{width:var(--sz);height:var(--sz);border-radius:calc(var(--sz) * .22);background:var(--free);font-family:var(--mono);font-size:calc(var(--sz) * .56);line-height:var(--sz);text-align:center;color:var(--fg);overflow:hidden}
 .seat.sold{background:var(--sold);color:#1c1a26}
@@ -163,6 +183,7 @@ textarea{width:100%;box-sizing:border-box;min-height:90px;background:var(--bg);b
       <label for="dateSel" class="sr" hidden>Дата</label>
       <select id="dateSel" aria-label="Дата"></select>
       <label class="switch" for="simple"><input type="checkbox" id="simple" role="switch"><span class="track" aria-hidden="true"></span>Спрощений перегляд</label>
+      <button class="btn an-btn" id="openAn" type="button">📈 Аналізатор</button>
       <button class="btn ghost" id="reload" type="button">Оновити зараз</button>
     </div>
   </header>
@@ -183,6 +204,26 @@ textarea{width:100%;box-sizing:border-box;min-height:90px;background:var(--bg);b
   </details>
 
   </div>
+
+<div class="overlay" id="anOverlay" hidden>
+  <div class="dlg an-dlg" role="dialog" aria-modal="true" aria-labelledby="anTitle">
+    <div class="dlg-h">
+      <h2 id="anTitle">📈 Аналізатор продажів<span>Продані квитки по днях (за датою сеансу) для кожного міста</span></h2>
+      <div class="controls">
+        <button class="btn ghost sm" type="button" id="anPrev" aria-label="Попередній місяць">◀</button>
+        <b id="anMonth" class="an-month"></b>
+        <button class="btn ghost sm" type="button" id="anNext" aria-label="Наступний місяць">▶</button>
+        <button class="close" type="button" id="anClose" aria-label="Закрити">×</button>
+      </div>
+    </div>
+    <div class="dlg-b">
+      <div class="an-legend" id="anLegend"></div>
+      <div class="an-chart" id="anChart"></div>
+      <div class="an-tip" id="anTip" hidden></div>
+    </div>
+    <div class="dlg-f" id="anFoot"></div>
+  </div>
+</div>
 
 <div class="overlay" id="overlay" hidden>
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
@@ -233,7 +274,53 @@ const curYM=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Kyiv'}).
 const MONTH_NAME=['січень','лютий','березень','квітень','травень','червень','липень','серпень','вересень','жовтень','листопад','грудень'][+curYM().slice(5)-1];
 function monthSold(slug){const m=STATS&&STATS[slug]&&STATS[slug][curYM()];if(!m)return null;return Object.values(m).reduce((a,b)=>a+(+b||0),0)}
 async function loadStats(){if(!DB_URL)return;try{const r=await fetch(DB_URL+'/stats.json',{cache:'no-store'});if(r.ok){STATS=await r.json();drawTabs()}}catch(e){}}
-setTimeout(loadStats,500);setInterval(()=>{if(!document.hidden)loadStats()},120000);
+setTimeout(loadStats,500);
+/* ---------- аналізатор: графік продажів по днях місяця для кожного міста ---------- */
+const AN_COL={vinnytsia:'#ff9d2e',chernivtsi:'#3ccf7a',odessa:'#5aa9ff',kyiv:'#ff6b9a'};
+const MONTHS_UA=['Січень','Лютий','Березень','Квітень','Травень','Червень','Липень','Серпень','Вересень','Жовтень','Листопад','Грудень'];
+const WD_UA=['нд','пн','вт','ср','чт','пт','сб'];
+const an={ym:null,off:{}};
+function anShift(ym,d){let y=+ym.slice(0,4),m=+ym.slice(5)+d;while(m<1){m+=12;y--}while(m>12){m-=12;y++}return y+'-'+String(m).padStart(2,'0')}
+function drawAn(){
+  const ym=an.ym,y=+ym.slice(0,4),mo=+ym.slice(5),days=new Date(y,mo,0).getDate();
+  $('anMonth').textContent=MONTHS_UA[mo-1]+' '+y;
+  $('anNext').disabled=ym>=curYM();
+  const ser=CINEMAS.map(c=>{const m=(STATS&&STATS[c.slug]&&STATS[c.slug][ym])||{};const v=[];for(let d=1;d<=days;d++){const x=m[String(d).padStart(2,'0')];v.push(x==null?null:+x)}
+    return{c,v,total:v.reduce((a,b)=>a+(b||0),0),has:v.some(x=>x!=null)}});
+  $('anLegend').innerHTML=ser.map(s=>`<button type="button" data-slug="${s.c.slug}" class="${an.off[s.c.slug]?'off':''}" aria-pressed="${!an.off[s.c.slug]}"><i style="background:${AN_COL[s.c.slug]||'#999'}"></i>${esc(s.c.name)} <b>${s.has?s.total.toLocaleString('uk-UA'):'—'}</b></button>`).join('');
+  const vis=ser.filter(s=>s.has&&!an.off[s.c.slug]);
+  const W=1100,H=380,L=48,R=14,T=14,B=40,pw=W-L-R,ph=H-T-B;
+  if(!ser.some(s=>s.has)){$('anChart').innerHTML='<div class="an-empty">За цей місяць ще немає даних. Підрахунок іде з 17 грудня 2026 — відтоді кожен день зберігається.</div>';$('anFoot').innerHTML='';return}
+  const mx=Math.max(10,...vis.flatMap(s=>s.v.filter(x=>x!=null)));
+  const step=[10,20,50,100,200,250,500,1000,2000,2500,5000,10000].find(st=>mx/st<=6)||Math.ceil(mx/6);
+  const top=Math.ceil(mx/step)*step,X=d=>L+(days===1?pw/2:(d-1)*pw/(days-1)),Yv=v=>T+ph-v/top*ph;
+  let g='';
+  for(let v=0;v<=top;v+=step)g+=`<line class="grid" x1="${L}" x2="${W-R}" y1="${Yv(v)}" y2="${Yv(v)}"/><text class="ax" x="${L-8}" y="${Yv(v)+4}" text-anchor="end">${v.toLocaleString('uk-UA')}</text>`;
+  for(let d=1;d<=days;d++){const wd=new Date(y,mo-1,d).getDay();g+=`<text class="ax${wd===0||wd===6?' we':''}" x="${X(d)}" y="${H-B+18}" text-anchor="middle">${d}</text><text class="ax${wd===0||wd===6?' we':''}" x="${X(d)}" y="${H-B+32}" text-anchor="middle" style="font-size:9px">${WD_UA[wd]}</text>`}
+  for(const s of vis){const col=AN_COL[s.c.slug]||'#999';let dpath='',pen=false;
+    s.v.forEach((v,i)=>{if(v==null){pen=false;return}dpath+=(pen?'L':'M')+X(i+1).toFixed(1)+' '+Yv(v).toFixed(1);pen=true});
+    g+=`<path class="ln" d="${dpath}" stroke="${col}"/>`;
+    s.v.forEach((v,i)=>{if(v!=null)g+=`<circle cx="${X(i+1)}" cy="${Yv(v)}" r="3.4" fill="${col}"/>`})}
+  g+=`<line class="hov" id="anHov" x1="0" x2="0" y1="${T}" y2="${T+ph}" visibility="hidden"/>`;
+  $('anChart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Графік продажів квитків по днях">${g}<rect id="anHit" x="${L}" y="${T}" width="${pw}" height="${ph}" fill="transparent"/></svg>`;
+  const svg=$('anChart').querySelector('svg'),hit=$('anHit'),hov=$('anHov'),tip=$('anTip');
+  const show=e=>{const r=svg.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W;const d=Math.max(1,Math.min(days,Math.round((x-L)/(pw/(days-1||1))+1)));
+    hov.setAttribute('x1',X(d));hov.setAttribute('x2',X(d));hov.setAttribute('visibility','visible');
+    const wd=new Date(y,mo-1,d).getDay();
+    tip.innerHTML=`<b>${WD_UA[wd]}, ${d} ${['січня','лютого','березня','квітня','травня','червня','липня','серпня','вересня','жовтня','листопада','грудня'][mo-1]}</b>`+vis.map(s=>`<div><span><i style="background:${AN_COL[s.c.slug]}"></i>${esc(s.c.name)}</span><span>${s.v[d-1]==null?'—':s.v[d-1].toLocaleString('uk-UA')}</span></div>`).join('');
+    tip.hidden=false;const tw=tip.offsetWidth;tip.style.left=Math.min(innerWidth-tw-8,e.clientX+14)+'px';tip.style.top=(e.clientY+14)+'px'};
+  hit.addEventListener('pointermove',show);hit.addEventListener('pointerdown',show);hit.addEventListener('pointerleave',()=>{tip.hidden=true;hov.setAttribute('visibility','hidden')});
+  const sum=vis.reduce((a,s)=>a+s.total,0),best=[];vis.forEach(s=>s.v.forEach((v,i)=>{if(v!=null)best.push([v,i+1,s.c.name])}));best.sort((a,b)=>b[0]-a[0]);
+  $('anFoot').innerHTML=`<span>Разом за місяць: <b>${sum.toLocaleString('uk-UA')}</b></span>`+(best[0]?`<span>Найкращий день: <b>${best[0][1]} ${['січня','лютого','березня','квітня','травня','червня','липня','серпня','вересня','жовтня','листопада','грудня'][mo-1]}</b> · ${esc(best[0][2])} · ${best[0][0].toLocaleString('uk-UA')}</span>`:'')+`<span style="color:var(--muted)">Майбутні дні — уже продані наперед квитки</span>`;
+}
+$('openAn').onclick=async()=>{an.ym=an.ym||curYM();$('anOverlay').hidden=false;drawAn();await loadStats();drawAn();$('anClose').focus()};
+$('anPrev').onclick=()=>{an.ym=anShift(an.ym,-1);drawAn()};
+$('anNext').onclick=()=>{if(an.ym<curYM()){an.ym=anShift(an.ym,1);drawAn()}};
+$('anLegend').addEventListener('click',e=>{const b=e.target.closest('button[data-slug]');if(!b)return;an.off[b.dataset.slug]=!an.off[b.dataset.slug];drawAn()});
+const closeAn=()=>{$('anOverlay').hidden=true;$('anTip').hidden=true};
+$('anClose').onclick=closeAn;
+$('anOverlay').addEventListener('click',e=>{if(e.target===$('anOverlay'))closeAn()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('anOverlay').hidden)closeAn()});setInterval(()=>{if(!document.hidden)loadStats()},120000);
 const countSold=s=>{let n=0;for(const c of String(s||''))if(SOLD.has(c))n++;return n};
 const fmtDate=d=>{try{return new Date(d+'T12:00:00').toLocaleDateString('uk-UA',{weekday:'short',day:'numeric',month:'long'})}catch(e){return d}};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
