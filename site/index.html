@@ -127,6 +127,7 @@ textarea{width:100%;box-sizing:border-box;min-height:90px;background:var(--bg);b
 .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted);margin-bottom:12px}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:5px}
 .seats{--sz:18px;--gp:3px;display:grid;gap:var(--gp);width:max-content;margin:0 auto}
+.tab-m{font-weight:500;opacity:.75;font-variant-numeric:tabular-nums}
 .seat{width:var(--sz);height:var(--sz);border-radius:calc(var(--sz) * .22);background:var(--free);font-family:var(--mono);font-size:calc(var(--sz) * .56);line-height:var(--sz);text-align:center;color:var(--fg);overflow:hidden}
 .seat.sold{background:var(--sold);color:#1c1a26}
 .seat.gap{background:transparent}
@@ -226,6 +227,13 @@ const hhmm=t=>String(t||'').slice(0,5);
 const toMin=t=>{const [h,m]=String(t).split(':').map(Number);return h*60+(m||0)};
 const nowMin=()=>{const [h,m]=new Date().toLocaleTimeString('en-GB',{timeZone:'Europe/Kyiv',hour12:false}).split(':').map(Number);return (h%24)*60+m};
 const clean=s=>String(s||'').replace(/\r/g,'').replace(/\n/g,'').trim();
+// продано за поточний місяць по кожному місту (з бази: stats/<місто>/<РРРР-ММ>/<ДД>)
+let STATS=null;
+const curYM=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Kyiv'}).slice(0,7);
+const MONTH_NAME=['січень','лютий','березень','квітень','травень','червень','липень','серпень','вересень','жовтень','листопад','грудень'][+curYM().slice(5)-1];
+function monthSold(slug){const m=STATS&&STATS[slug]&&STATS[slug][curYM()];if(!m)return null;return Object.values(m).reduce((a,b)=>a+(+b||0),0)}
+async function loadStats(){if(!DB_URL)return;try{const r=await fetch(DB_URL+'/stats.json',{cache:'no-store'});if(r.ok){STATS=await r.json();drawTabs()}}catch(e){}}
+setTimeout(loadStats,500);setInterval(()=>{if(!document.hidden)loadStats()},120000);
 const countSold=s=>{let n=0;for(const c of String(s||''))if(SOLD.has(c))n++;return n};
 const fmtDate=d=>{try{return new Date(d+'T12:00:00').toLocaleDateString('uk-UA',{weekday:'short',day:'numeric',month:'long'})}catch(e){return d}};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -372,7 +380,7 @@ $('reload').onclick=async()=>{
   setTimeout(()=>{b.textContent='Оновити зараз';b.disabled=false},2000);
 };
 function drawTabs(){
-  $('tabs').innerHTML=CINEMAS.map(c=>`<button class="tab" role="tab" type="button" data-slug="${c.slug}" aria-selected="${c===cinema}">${esc(c.name)}</button>`).join('');
+  $('tabs').innerHTML=CINEMAS.map(c=>{const m=monthSold(c.slug);return `<button class="tab" role="tab" type="button" data-slug="${c.slug}" aria-selected="${c===cinema}"${m!=null?` title="Продано квитків за ${esc(MONTH_NAME)} (за датою сеансу)"`:''}>${esc(c.name)}${m!=null?` <span class="tab-m">(${m.toLocaleString('uk-UA')})</span>`:''}</button>`}).join('');
   $('sub').textContent='Cinema City '+cinema.name+' · продані квитки по сеансах';
   document.title='Місця в залі · '+cinema.name;
 }

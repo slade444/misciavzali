@@ -103,7 +103,16 @@ async function pushFirebase(slug, json) {
   }
   await FB.patch(`cinemas/${slug}`, upd);
   last[slug] = next;
+  // підсумок проданих квитків по днях (за датою сеансу) — зберігається назавжди: stats/<місто>/<РРРР-ММ>/<ДД>
+  try {
+    const byDay = {};
+    for (const k in next) { const x = next[k]; if (!x || !x.d) continue; let n = 0; for (const c of String(x.s || '')) if (c === 'S' || c === 'V' || c === 'T') n++; byDay[x.d] = (byDay[x.d] || 0) + n; }
+    const su = {}, ls = lastStats[slug] || (lastStats[slug] = {});
+    for (const d in byDay) if (ls[d] !== byDay[d]) { su[`${d.slice(0, 7)}/${d.slice(8, 10)}`] = byDay[d]; ls[d] = byDay[d]; }
+    if (Object.keys(su).length) await FB.patch(`stats/${slug}`, su);
+  } catch (e) { log(`статистика ${slug}: ${e.message}`); }
 }
+const lastStats = {};
 log(FB ? `режим: Firebase (${DB_URL}), щохвилини` : 'режим: лише GitHub Pages, раз на 5 хв');
 let siteOk = false;
 async function ensureSite() {
@@ -121,6 +130,7 @@ if (FB && PIN) {
     await FB.rules({ rules: {
       cinemas: { '.read': true, '.write': false },
       durations: { '.read': true, '.write': false },
+      stats: { '.read': true, '.write': false },
       inbox: { $id: {
         '.write': `!data.exists() && newData.child('pin').val() === ${JSON.stringify(PIN)}`,
         '.validate': "newData.hasChildren(['pin','slug','key','min']) && newData.child('min').isNumber() && (newData.child('min').val() === 0 || (newData.child('min').val() >= 30 && newData.child('min').val() <= 400))",
