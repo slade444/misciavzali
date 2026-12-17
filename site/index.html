@@ -134,6 +134,11 @@ textarea{width:100%;box-sizing:border-box;min-height:90px;background:var(--bg);b
 .seat,.rowno{font-family:var(--body);font-variant-numeric:tabular-nums;font-feature-settings:'zero' 0,'tnum' 1}
 .rowno{width:22px;height:18px;font-family:var(--mono);font-size:10px;line-height:18px;text-align:center;color:var(--muted);font-weight:700}
 .screen{width:min(560px,90%);margin:0 auto 18px;text-align:center}
+.seatwrap{display:flex;flex-direction:column}
+.seatwrap.cam{flex-direction:column-reverse}
+.seatwrap.cam .screen{margin:18px auto 0}
+.seatwrap.cam .screen span{border-top:0;border-bottom:4px solid var(--muted);border-radius:0 0 50% 50% / 0 0 14px 14px;padding:0 0 6px;box-shadow:0 6px 14px -6px rgb(255 255 255 / .25)}
+#toggleCam.on{background:var(--accent);color:#fff;border-color:var(--accent)}
 .screen span{display:block;font-size:11px;letter-spacing:.35em;color:var(--muted);font-weight:700;padding-top:6px;border-top:4px solid var(--muted);border-radius:50% 50% 0 0 / 14px 14px 0 0;box-shadow:0 -6px 14px -6px rgb(255 255 255 / .25)}
 .dlg-f{padding:12px 16px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums;display:flex;flex-wrap:wrap;gap:16px}
 .close{all:unset;cursor:pointer;font-size:22px;line-height:1;padding:4px 8px;border-radius:6px}
@@ -183,14 +188,17 @@ textarea{width:100%;box-sizing:border-box;min-height:90px;background:var(--bg);b
     <div class="dlg-h">
       <h2 id="dlgTitle"></h2>
       <div class="controls">
+        <button class="btn ghost" type="button" id="toggleCam" aria-pressed="false" title="Повернути схему на 180°: екран унизу, як на камерах над екраном">🎥 Як на камері</button>
         <button class="btn ghost" type="button" id="toggleOrig">Оригінал з сайту</button>
         <button class="close" type="button" id="closeDlg" aria-label="Закрити">×</button>
       </div>
     </div>
     <div class="dlg-b">
       <div class="legend"><span><i style="background:var(--sold)"></i>Продано</span><span><i style="background:var(--free)"></i>Вільно</span></div>
-      <div class="screen" aria-hidden="true"><span>ЕКРАН</span></div>
-      <div class="seats" id="seats"></div>
+      <div class="seatwrap" id="seatWrap">
+        <div class="screen" aria-hidden="true"><span>ЕКРАН</span></div>
+        <div class="seats" id="seats"></div>
+      </div>
     </div>
     <div class="dlg-f" id="dlgFoot"></div>
   </div>
@@ -207,7 +215,8 @@ const CINEMAS=[{slug:'vinnytsia',name:'Вінниця'},{slug:'chernivtsi',name:
 let cinema=CINEMAS[0];
 try{const h=location.hash.slice(1),l=localStorage.getItem('mvz_cinema');cinema=CINEMAS.find(c=>c.slug===h)||CINEMAS.find(c=>c.slug===l)||cinema}catch(e){}
 let state={raw:null,savedAt:null,demo:false,date:null};
-let dlg={session:null,orig:false};
+let dlg={session:null,orig:false,cam:false};
+try{dlg.cam=localStorage.getItem('mvz_cam')==='1'}catch(e){}
 let simple=false;try{simple=localStorage.getItem('mvz_simple')==='1'}catch(e){}
 
 /* ---------- helpers ---------- */
@@ -484,22 +493,29 @@ function drawDlg(){
   const g=$('seats');g.style.gridTemplateColumns=`22px repeat(${w},18px) 22px`;
   // ряди нумеруються згори (від екрана), порожні ряди-проходи не рахуються; місця — від входу (див. ENTRY), без проходів
   const fromRight=((ENTRY[cinema.slug]||{})[s.hall])==='R';
-  let html='',free=0,rn=0;
+  // «Як на камері»: схема повернута на 180° — екран унизу, ряди й місця в зворотному порядку
+  const out=[];let free=0,rn=0;
   for(const r of rows){const has=[...r].some(c=>!GAP.has(c));const lbl=has?String(++rn):'';
+    const cells=[];let html='';
     html+=`<span class="rowno"${has?` title="Ряд ${lbl}"`:''}>${lbl}</span>`;
     const seatsInRow=[...r].filter(c=>!GAP.has(c)).length;
     let sn=fromRight?seatsInRow+1:0;
     for(let i=0;i<w;i++){const c=i<r.length?r[i]:' ';
       let cls='seat',txt='';if(!GAP.has(c))sn+=fromRight?-1:1;
       if(SOLD.has(c)){cls+=' sold';txt=String(sn)}else if(GAP.has(c))cls+=' gap';else free++;
-      html+=`<span class="${cls}"${cls!=='seat gap'?` title="Ряд ${rn}, місце ${sn}${SOLD.has(c)?' — продано':''}"`:''}>${dlg.orig?esc(c===' '?'':c):txt}</span>`}
-    html+=`<span class="rowno">${lbl}</span>`}
-  g.innerHTML=html||'<span>Схема залу недоступна</span>';
+      cells.push(`<span class="${cls}"${cls!=='seat gap'?` title="Ряд ${rn}, місце ${sn}${SOLD.has(c)?' — продано':''}"`:''}>${dlg.orig?esc(c===' '?'':c):txt}</span>`)}
+    if(dlg.cam)cells.reverse();
+    html+=cells.join('')+`<span class="rowno">${lbl}</span>`;out.push(html)}
+  if(dlg.cam)out.reverse();
+  g.innerHTML=out.join('')||'<span>Схема залу недоступна</span>';
+  $('seatWrap').classList.toggle('cam',dlg.cam);
+  $('toggleCam').setAttribute('aria-pressed',String(dlg.cam));$('toggleCam').classList.toggle('on',dlg.cam);
   const pct=s.total?Math.round(s.sold/s.total*100):0;
   $('dlgFoot').innerHTML=`<button class="link" type="button" id="editDur">Змінити тривалість</button><span>Продано: <b>${s.sold}</b></span><span>Вільно: <b>${free}</b></span><span>Усього місць: <b>${s.total||'?'}</b></span><span>Заповненість: <b>${pct}%</b></span>`;
 }
 $('dlgFoot').addEventListener('click',e=>{if(e.target.id!=='editDur')return;const t=dlg.session&&dlg.session.title;closeDlg();const p=$('durPanel');p.open=true;const row=[...document.querySelectorAll('.dur-row')].find(r=>r.dataset.title===t);(row||p).scrollIntoView({behavior:'smooth',block:'center'});if(row)setTimeout(()=>row.querySelector('input').focus(),300)});
 $('toggleOrig').onclick=()=>{dlg.orig=!dlg.orig;drawDlg()};
+$('toggleCam').onclick=()=>{dlg.cam=!dlg.cam;try{localStorage.setItem('mvz_cam',dlg.cam?'1':'0')}catch(e){};drawDlg()};
 const closeDlg=()=>{$('overlay').hidden=true;dlg.session=null};
 $('closeDlg').onclick=closeDlg;
 $('overlay').addEventListener('click',e=>{if(e.target===$('overlay'))closeDlg()});
