@@ -201,7 +201,7 @@ const SOLD=new Set(['S','V','T']);
 const GAP=new Set(['*','_',' ','.']);
 const $=id=>document.getElementById(id);
 // з якого боку вхід (якщо дивитись на екран): місця нумеруються від входу. 'R' — справа, 'L' — зліва
-const ENTRY={vinnytsia:{1:'R',2:'L',3:'R',4:'L',5:'R',6:'L',7:'R'}};
+const ENTRY={vinnytsia:{1:'R',2:'R',3:'R',4:'L',5:'R',6:'L',7:'R'}};
 const CINEMAS=[{slug:'vinnytsia',name:'Вінниця'},{slug:'chernivtsi',name:'Чернівці'},{slug:'odessa',name:'Одеса'},{slug:'kyiv',name:'Київ'}];
 let cinema=CINEMAS[0];
 try{const h=location.hash.slice(1),l=localStorage.getItem('mvz_cinema');cinema=CINEMAS.find(c=>c.slug===h)||CINEMAS.find(c=>c.slug===l)||cinema}catch(e){}
