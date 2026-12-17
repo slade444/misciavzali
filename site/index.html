@@ -141,6 +141,9 @@ textarea{width:100%;box-sizing:border-box;min-height:90px;background:var(--bg);b
 .an-chart .ax{fill:var(--muted);font-size:11px;font-family:var(--body);font-variant-numeric:tabular-nums}
 .an-chart .ax.we{fill:var(--accent);font-weight:700}
 .an-chart .ln{fill:none;stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round}
+.an-chart .today{fill:var(--accent);opacity:.16}
+.an-chart .today-t{fill:var(--accent);font-size:11px;font-weight:800;font-family:var(--body)}
+.an-chart .ax.td{fill:var(--fg);font-weight:800}
 .an-chart .hov{stroke:var(--muted);stroke-dasharray:3 3}
 .an-tip{position:fixed;z-index:40;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 11px;font-size:13px;box-shadow:0 8px 24px rgb(0 0 0 / .35);font-variant-numeric:tabular-nums}
 .an-tip b{display:block;margin-bottom:4px}
@@ -289,14 +292,17 @@ function drawAn(){
     return{c,v,total:v.reduce((a,b)=>a+(b||0),0),has:v.some(x=>x!=null)}});
   $('anLegend').innerHTML=ser.map(s=>`<button type="button" data-slug="${s.c.slug}" class="${an.off[s.c.slug]?'off':''}" aria-pressed="${!an.off[s.c.slug]}"><i style="background:${AN_COL[s.c.slug]||'#999'}"></i>${esc(s.c.name)} <b>${s.has?s.total.toLocaleString('uk-UA'):'—'}</b></button>`).join('');
   const vis=ser.filter(s=>s.has&&!an.off[s.c.slug]);
-  const W=1100,H=380,L=48,R=14,T=14,B=40,pw=W-L-R,ph=H-T-B;
+  const W=1100,H=380,L=48,R=14,T=22,B=40,pw=W-L-R,ph=H-T-B;
   if(!ser.some(s=>s.has)){$('anChart').innerHTML='<div class="an-empty">За цей місяць ще немає даних. Підрахунок іде з 17 грудня 2026 — відтоді кожен день зберігається.</div>';$('anFoot').innerHTML='';return}
   const mx=Math.max(10,...vis.flatMap(s=>s.v.filter(x=>x!=null)));
   const step=[10,20,50,100,200,250,500,1000,2000,2500,5000,10000].find(st=>mx/st<=6)||Math.ceil(mx/6);
   const top=Math.ceil(mx/step)*step,X=d=>L+(days===1?pw/2:(d-1)*pw/(days-1)),Yv=v=>T+ph-v/top*ph;
   let g='';
+  // поточний день — підсвічена смуга й підпис «сьогодні»
+  const td=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Kyiv'}),tdD=td.slice(0,7)===ym?+td.slice(8,10):0,cw=pw/Math.max(1,days-1);
+  if(tdD)g+=`<rect class="today" x="${X(tdD)-cw/2}" y="${T}" width="${cw}" height="${ph+B-4}" rx="6"/><text class="today-t" x="${X(tdD)}" y="${T-2}" text-anchor="middle">сьогодні</text>`;
   for(let v=0;v<=top;v+=step)g+=`<line class="grid" x1="${L}" x2="${W-R}" y1="${Yv(v)}" y2="${Yv(v)}"/><text class="ax" x="${L-8}" y="${Yv(v)+4}" text-anchor="end">${v.toLocaleString('uk-UA')}</text>`;
-  for(let d=1;d<=days;d++){const wd=new Date(y,mo-1,d).getDay();g+=`<text class="ax${wd===0||wd===6?' we':''}" x="${X(d)}" y="${H-B+18}" text-anchor="middle">${d}</text><text class="ax${wd===0||wd===6?' we':''}" x="${X(d)}" y="${H-B+32}" text-anchor="middle" style="font-size:9px">${WD_UA[wd]}</text>`}
+  for(let d=1;d<=days;d++){const wd=new Date(y,mo-1,d).getDay();g+=`<text class="ax${wd===0||wd===6?' we':''}${d===tdD?' td':''}" x="${X(d)}" y="${H-B+18}" text-anchor="middle">${d}</text><text class="ax${wd===0||wd===6?' we':''}" x="${X(d)}" y="${H-B+32}" text-anchor="middle" style="font-size:9px">${WD_UA[wd]}</text>`}
   for(const s of vis){const col=AN_COL[s.c.slug]||'#999';let dpath='',pen=false;
     s.v.forEach((v,i)=>{if(v==null){pen=false;return}dpath+=(pen?'L':'M')+X(i+1).toFixed(1)+' '+Yv(v).toFixed(1);pen=true});
     g+=`<path class="ln" d="${dpath}" stroke="${col}"/>`;
