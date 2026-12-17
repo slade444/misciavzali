@@ -200,6 +200,8 @@ textarea{width:100%;box-sizing:border-box;min-height:90px;background:var(--bg);b
 const SOLD=new Set(['S','V','T']);
 const GAP=new Set(['*','_',' ','.']);
 const $=id=>document.getElementById(id);
+// з якого боку вхід (якщо дивитись на екран): місця нумеруються від входу. 'R' — справа, 'L' — зліва
+const ENTRY={vinnytsia:{1:'R',2:'L',3:'R',4:'L',5:'R',6:'L',7:'R'}};
 const CINEMAS=[{slug:'vinnytsia',name:'Вінниця'},{slug:'chernivtsi',name:'Чернівці'},{slug:'odessa',name:'Одеса'},{slug:'kyiv',name:'Київ'}];
 let cinema=CINEMAS[0];
 try{const h=location.hash.slice(1),l=localStorage.getItem('mvz_cinema');cinema=CINEMAS.find(c=>c.slug===h)||CINEMAS.find(c=>c.slug===l)||cinema}catch(e){}
@@ -479,13 +481,15 @@ function drawDlg(){
   const rows=clean(s.seatStr).split('/').filter(r=>r.length);
   const w=rows.reduce((m,r)=>Math.max(m,r.length),0);
   const g=$('seats');g.style.gridTemplateColumns=`22px repeat(${w},18px) 22px`;
-  // ряди нумеруються згори (від екрана), порожні ряди-проходи не рахуються; місця — зліва направо, без проходів
+  // ряди нумеруються згори (від екрана), порожні ряди-проходи не рахуються; місця — від входу (див. ENTRY), без проходів
+  const fromRight=((ENTRY[cinema.slug]||{})[s.hall])==='R';
   let html='',free=0,rn=0;
   for(const r of rows){const has=[...r].some(c=>!GAP.has(c));const lbl=has?String(++rn):'';
     html+=`<span class="rowno"${has?` title="Ряд ${lbl}"`:''}>${lbl}</span>`;
-    let sn=0;
+    const seatsInRow=[...r].filter(c=>!GAP.has(c)).length;
+    let sn=fromRight?seatsInRow+1:0;
     for(let i=0;i<w;i++){const c=i<r.length?r[i]:' ';
-      let cls='seat',txt='';if(!GAP.has(c))sn++;
+      let cls='seat',txt='';if(!GAP.has(c))sn+=fromRight?-1:1;
       if(SOLD.has(c)){cls+=' sold';txt=String(sn)}else if(GAP.has(c))cls+=' gap';else free++;
       html+=`<span class="${cls}"${cls!=='seat gap'?` title="Ряд ${rn}, місце ${sn}${SOLD.has(c)?' — продано':''}"`:''}>${dlg.orig?esc(c===' '?'':c):txt}</span>`}
     html+=`<span class="rowno">${lbl}</span>`}
