@@ -136,6 +136,8 @@ textarea{width:100%;box-sizing:border-box;min-height:90px;background:var(--bg);b
 .an-legend button b{font-variant-numeric:tabular-nums;color:var(--muted);font-weight:600}
 .an-legend button.off{opacity:.4;text-decoration:line-through}
 .an-chart{position:relative;width:100%;overflow-x:auto}
+.an-dlg,.an-chart,.an-tip{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.an-chart svg{touch-action:pan-y}
 .an-chart svg{display:block;width:100%;min-width:760px;height:auto;overflow:visible}
 .an-chart .grid{stroke:var(--line);stroke-width:1}
 .an-chart .ax{fill:var(--muted);font-size:11px;font-family:var(--body);font-variant-numeric:tabular-nums}
@@ -315,7 +317,11 @@ function drawAn(){
     const wd=new Date(y,mo-1,d).getDay();
     tip.innerHTML=`<b>${WD_UA[wd]}, ${d} ${['січня','лютого','березня','квітня','травня','червня','липня','серпня','вересня','жовтня','листопада','грудня'][mo-1]}</b>`+vis.map(s=>`<div><span><i style="background:${AN_COL[s.c.slug]}"></i>${esc(s.c.name)}</span><span>${s.v[d-1]==null?'—':s.v[d-1].toLocaleString('uk-UA')}</span></div>`).join('');
     tip.hidden=false;const tw=tip.offsetWidth;tip.style.left=Math.min(innerWidth-tw-8,e.clientX+14)+'px';tip.style.top=(e.clientY+14)+'px'};
-  hit.addEventListener('pointermove',show);hit.addEventListener('pointerdown',show);hit.addEventListener('pointerleave',()=>{tip.hidden=true;hov.setAttribute('visibility','hidden')});
+  // палець: торкнутись або вести по графіку — підказка лишається після того, як палець піднято; ховається дотиком поза графіком
+  hit.addEventListener('pointermove',show);
+  hit.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse'){try{hit.setPointerCapture(e.pointerId)}catch(_){}}show(e)});
+  hit.addEventListener('pointerleave',e=>{if(e.pointerType!=='mouse')return;tip.hidden=true;hov.setAttribute('visibility','hidden')});
+  svg.addEventListener('contextmenu',e=>e.preventDefault());
   const sum=vis.reduce((a,s)=>a+s.total,0),best=[];vis.forEach(s=>s.v.forEach((v,i)=>{if(v!=null)best.push([v,i+1,s.c.name])}));best.sort((a,b)=>b[0]-a[0]);
   $('anFoot').innerHTML=`<span>Разом за місяць: <b>${sum.toLocaleString('uk-UA')}</b></span>`+(best[0]?`<span>Найкращий день: <b>${best[0][1]} ${['січня','лютого','березня','квітня','травня','червня','липня','серпня','вересня','жовтня','листопада','грудня'][mo-1]}</b> · ${esc(best[0][2])} · ${best[0][0].toLocaleString('uk-UA')}</span>`:'')+`<span style="color:var(--muted)">Майбутні дні — уже продані наперед квитки</span>`;
 }
@@ -324,6 +330,7 @@ $('anPrev').onclick=()=>{an.ym=anShift(an.ym,-1);drawAn()};
 $('anNext').onclick=()=>{if(an.ym<curYM()){an.ym=anShift(an.ym,1);drawAn()}};
 $('anLegend').addEventListener('click',e=>{const b=e.target.closest('button[data-slug]');if(!b)return;an.off[b.dataset.slug]=!an.off[b.dataset.slug];drawAn()});
 const closeAn=()=>{$('anOverlay').hidden=true;$('anTip').hidden=true};
+document.addEventListener('pointerdown',e=>{if($('anOverlay').hidden||e.target.closest('#anHit'))return;$('anTip').hidden=true;const h=document.getElementById('anHov');if(h)h.setAttribute('visibility','hidden')});
 $('anClose').onclick=closeAn;
 $('anOverlay').addEventListener('click',e=>{if(e.target===$('anOverlay'))closeAn()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('anOverlay').hidden)closeAn()});setInterval(()=>{if(!document.hidden)loadStats()},120000);
