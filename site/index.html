@@ -135,10 +135,10 @@ textarea{width:100%;box-sizing:border-box;min-height:90px;background:var(--bg);b
 .an-legend button i{width:11px;height:11px;border-radius:50%}
 .an-legend button b{font-variant-numeric:tabular-nums;color:var(--muted);font-weight:600}
 .an-legend button.off{opacity:.4;text-decoration:line-through}
-.an-chart{position:relative;width:100%;overflow-x:auto}
+.an-chart{position:relative;width:100%}
 .an-dlg,.an-chart,.an-tip{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .an-chart svg{touch-action:pan-y}
-.an-chart svg{display:block;width:100%;min-width:760px;height:auto;overflow:visible}
+.an-chart svg{display:block;width:100%;height:auto;overflow:visible}
 .an-chart .grid{stroke:var(--line);stroke-width:1}
 .an-chart .ax{fill:var(--muted);font-size:11px;font-family:var(--body);font-variant-numeric:tabular-nums}
 .an-chart .ax.we{fill:var(--accent);font-weight:700}
@@ -294,7 +294,8 @@ function drawAn(){
     return{c,v,total:v.reduce((a,b)=>a+(b||0),0),has:v.some(x=>x!=null)}});
   $('anLegend').innerHTML=ser.map(s=>`<button type="button" data-slug="${s.c.slug}" class="${an.off[s.c.slug]?'off':''}" aria-pressed="${!an.off[s.c.slug]}"><i style="background:${AN_COL[s.c.slug]||'#999'}"></i>${esc(s.c.name)} <b>${s.has?s.total.toLocaleString('uk-UA'):'—'}</b></button>`).join('');
   const vis=ser.filter(s=>s.has&&!an.off[s.c.slug]);
-  const W=1100,H=380,L=48,R=14,T=22,B=40,pw=W-L-R,ph=H-T-B;
+  // ширина графіка = ширина вікна (на телефоні — весь місяць без прокрутки вбік)
+  const W=Math.max(320,Math.min(1100,$('anChart').clientWidth||1100)),narrow=W<700,H=narrow?300:380,L=narrow?38:48,R=narrow?8:14,T=22,B=narrow?28:40,pw=W-L-R,ph=H-T-B;
   if(!ser.some(s=>s.has)){$('anChart').innerHTML='<div class="an-empty">За цей місяць ще немає даних. Підрахунок іде з 17 грудня 2026 — відтоді кожен день зберігається.</div>';$('anFoot').innerHTML='';return}
   const mx=Math.max(10,...vis.flatMap(s=>s.v.filter(x=>x!=null)));
   const step=[10,20,50,100,200,250,500,1000,2000,2500,5000,10000].find(st=>mx/st<=6)||Math.ceil(mx/6);
@@ -304,11 +305,11 @@ function drawAn(){
   const td=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Kyiv'}),tdD=td.slice(0,7)===ym?+td.slice(8,10):0,cw=pw/Math.max(1,days-1);
   if(tdD)g+=`<rect class="today" x="${X(tdD)-cw/2}" y="${T}" width="${cw}" height="${ph+B-4}" rx="6"/><text class="today-t" x="${X(tdD)}" y="${T-2}" text-anchor="middle">сьогодні</text>`;
   for(let v=0;v<=top;v+=step)g+=`<line class="grid" x1="${L}" x2="${W-R}" y1="${Yv(v)}" y2="${Yv(v)}"/><text class="ax" x="${L-8}" y="${Yv(v)+4}" text-anchor="end">${v.toLocaleString('uk-UA')}</text>`;
-  for(let d=1;d<=days;d++){const wd=new Date(y,mo-1,d).getDay();g+=`<text class="ax${wd===0||wd===6?' we':''}${d===tdD?' td':''}" x="${X(d)}" y="${H-B+18}" text-anchor="middle">${d}</text><text class="ax${wd===0||wd===6?' we':''}" x="${X(d)}" y="${H-B+32}" text-anchor="middle" style="font-size:9px">${WD_UA[wd]}</text>`}
+  for(let d=1;d<=days;d++){const wd=new Date(y,mo-1,d).getDay();if(narrow&&d!==tdD&&((d%2===0&&d!==days)||(tdD&&Math.abs(d-tdD)===1)))continue;g+=`<text class="ax${wd===0||wd===6?' we':''}${d===tdD?' td':''}" x="${X(d)}" y="${H-B+18}" text-anchor="middle">${d}</text>`+(narrow?'':`<text class="ax${wd===0||wd===6?' we':''}" x="${X(d)}" y="${H-B+32}" text-anchor="middle" style="font-size:9px">${WD_UA[wd]}</text>`)}
   for(const s of vis){const col=AN_COL[s.c.slug]||'#999';let dpath='',pen=false;
     s.v.forEach((v,i)=>{if(v==null){pen=false;return}dpath+=(pen?'L':'M')+X(i+1).toFixed(1)+' '+Yv(v).toFixed(1);pen=true});
     g+=`<path class="ln" d="${dpath}" stroke="${col}"/>`;
-    s.v.forEach((v,i)=>{if(v!=null)g+=`<circle cx="${X(i+1)}" cy="${Yv(v)}" r="3.4" fill="${col}"/>`})}
+    s.v.forEach((v,i)=>{if(v!=null)g+=`<circle cx="${X(i+1)}" cy="${Yv(v)}" r="${narrow?2.6:3.4}" fill="${col}"/>`})}
   g+=`<line class="hov" id="anHov" x1="0" x2="0" y1="${T}" y2="${T+ph}" visibility="hidden"/>`;
   $('anChart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Графік продажів квитків по днях">${g}<rect id="anHit" x="${L}" y="${T}" width="${pw}" height="${ph}" fill="transparent"/></svg>`;
   const svg=$('anChart').querySelector('svg'),hit=$('anHit'),hov=$('anHov'),tip=$('anTip');
@@ -319,7 +320,7 @@ function drawAn(){
     tip.hidden=false;const tw=tip.offsetWidth;tip.style.left=Math.min(innerWidth-tw-8,e.clientX+14)+'px';tip.style.top=(e.clientY+14)+'px'};
   // палець: торкнутись або вести по графіку — підказка лишається після того, як палець піднято; ховається дотиком поза графіком
   hit.addEventListener('pointermove',show);
-  hit.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse'){try{hit.setPointerCapture(e.pointerId)}catch(_){}}show(e)});
+  hit.addEventListener('pointerdown',show);
   hit.addEventListener('pointerleave',e=>{if(e.pointerType!=='mouse')return;tip.hidden=true;hov.setAttribute('visibility','hidden')});
   svg.addEventListener('contextmenu',e=>e.preventDefault());
   const sum=vis.reduce((a,s)=>a+s.total,0),best=[];vis.forEach(s=>s.v.forEach((v,i)=>{if(v!=null)best.push([v,i+1,s.c.name])}));best.sort((a,b)=>b[0]-a[0]);
@@ -628,6 +629,7 @@ function drawDlg(){
 }
 $('dlgFoot').addEventListener('click',e=>{if(e.target.id!=='editDur')return;const t=dlg.session&&dlg.session.title;closeDlg();const p=$('durPanel');p.open=true;const row=[...document.querySelectorAll('.dur-row')].find(r=>r.dataset.title===t);(row||p).scrollIntoView({behavior:'smooth',block:'center'});if(row)setTimeout(()=>row.querySelector('input').focus(),300)});
 $('toggleOrig').onclick=()=>{dlg.orig=!dlg.orig;drawDlg()};
+addEventListener('resize',()=>{if(!$('anOverlay').hidden)drawAn()});
 addEventListener('resize',()=>{if(dlg.session&&!$('overlay').hidden)drawDlg()});
 $('toggleCam').onclick=()=>{dlg.cam=!dlg.cam;try{localStorage.setItem('mvz_cam',dlg.cam?'1':'0')}catch(e){};drawDlg()};
 const closeDlg=()=>{$('overlay').hidden=true;dlg.session=null};
