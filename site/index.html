@@ -251,9 +251,9 @@ textarea{width:100%;box-sizing:border-box;min-height:90px;background:var(--bg);b
     <div class="dlg-f vt-f">
       <label>П.І.Б. <input class="pin" id="vtPib" style="width:170px"></label>
       <span style="flex:1"></span>
-      <label class="btn ghost sm" for="vtFile" title="Відкрийте ваш «Звіт по увімкненню вентиляції…» — нові дні допишуться в аркуш місяця, решта аркушів лишиться як є">📂 Дописати в мій файл</label>
+      <label class="btn ghost sm" for="vtFile" title="Завантажте ваш «Звіт по увімкненню вентиляції…» — усі записи з усіх аркушів збережуться тут, а нові ввімкнення додаватимуться до них">📥 Завантажити мій звіт</label>
       <input type="file" id="vtFile" accept=".xlsx" hidden>
-      <button class="btn sm" type="button" id="vtXMonth">⬇ Новий файл за місяць</button>
+      <button class="btn sm" type="button" id="vtXMonth" title="Повний звіт: старі записи з вашого файлу + усе нове, кожен місяць на своєму аркуші">⬇ Excel — повний звіт</button>
     </div>
   </div>
 </div>
@@ -436,23 +436,27 @@ function vtStyleRow(ws,r){
     if(k<=2)c.fill=VT_FILL('FFFFFF00');if(k===3||k===4||k===5)c.numFmt='h:mm'}
   const e=ws.getRow(r).getCell(5);if(!e.formula)e.value={formula:`IF(D${r}="","",MOD(D${r}-C${r},1))`};
 }
-const vtCellDate=v=>{if(v instanceof Date)return v.toISOString().slice(0,10);const m=/^(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(String(v&&v.result!==undefined?v.result:v||'').trim());return m?m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'):null};
-async function vtMonthDays(ym){const r=await fetch(vtPath(''),{cache:'no-store'});const all=(r.ok&&await r.json())||{};
-  return Object.keys(all).filter(d=>d.startsWith(ym)).sort().map(d=>[d,Object.values(all[d]||{}).filter(x=>x&&x.on&&x.off).sort((a,b)=>hm2m(a.on)-hm2m(b.on))]).filter(([,l])=>l.length)}
+const vtVal=v=>v&&typeof v==='object'&&!(v instanceof Date)?(v.result!==undefined?v.result:v.richText?v.richText.map(t=>t.text).join(''):v.text!==undefined?v.text:null):v;
+const vtCellDate=v=>{v=vtVal(v);if(v instanceof Date)return v.toISOString().slice(0,10);if(typeof v==='number'&&v>20000){return new Date(Date.UTC(1899,11,30)+v*864e5).toISOString().slice(0,10)}
+  const m=/^(\d{1,2})[.\/](\d{1,2})[.\/](\d{4})/.exec(String(v||'').trim());return m?m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'):null};
+const vtCellTime=v=>{v=vtVal(v);let m=null;if(v instanceof Date)m=Math.round((v.getUTCHours()*3600+v.getUTCMinutes()*60+v.getUTCSeconds())/60);else if(typeof v==='number')m=Math.round((v%1)*1440);else{const x=hm2m(String(v||'').trim().slice(0,5).replace(/^(\d):/,'0$1:'));m=x}
+  if(m==null||isNaN(m))return '';m%=1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+const vtCellNum=v=>{v=vtVal(v);if(v==null||v==='')return '';const n=typeof v==='number'?v:+String(v).replace(',','.');return isNaN(n)?'':n};
+const vtHallKey=v=>{v=String(vtVal(v)??'').trim().toLowerCase();if(/^\d$/.test(v))return v;if(v.startsWith('фо'))return 'foyer';if(v.startsWith('апар'))return 'aparat';return v||''};
+// усі записи міста з бази, згруповані за місяцями
+async function vtAll(){const r=await fetch(vtPath(''),{cache:'no-store'});const all=(r.ok&&await r.json())||{};const by={};
+  Object.keys(all).sort().forEach(d=>{const l=Object.values(all[d]||{}).filter(x=>x&&x.on&&x.off).sort((a,b)=>hm2m(a.on)-hm2m(b.on));if(l.length)(by[d.slice(0,7)]=by[d.slice(0,7)]||[]).push([d,l])});return by}
 function vtFill(ws,days){
-  const has=new Set();let last=1;
-  ws.eachRow({includeEmpty:false},(row,n)=>{if(n<2)return;const d=vtCellDate(row.getCell(1).value);if(d)has.add(d);if(row.getCell(3).value!=null&&row.getCell(3).value!=='')last=Math.max(last,n)});
-  const pib=localStorage.getItem('mvz_vt_pib')||'Донський О.В.';let added=0,skipped=[];
+  let last=1,added=0;
   for(const [d,list] of days){
-    if(has.has(d)){skipped.push(fmtDot(d).slice(0,5));continue}
     list.forEach((x,k)=>{const r=++last;vtStyleRow(ws,r);const row=ws.getRow(r);
-      if(!k){row.getCell(1).value=fmtDot(d);row.getCell(2).value=pib}
+      if(!k){row.getCell(1).value=fmtDot(d);row.getCell(2).value=x.pib||localStorage.getItem('mvz_vt_pib')||'Донський О.В.'}
       row.getCell(3).value=hm2m(x.on)/1440;row.getCell(4).value=hm2m(x.off)/1440;
       row.getCell(6).value=/^\d$/.test(x.hall)?+x.hall:(VT_LBL[x.hall]||x.hall);
       row.getCell(7).value=x.tOn===''||x.tOn==null?null:+x.tOn;row.getCell(8).value=x.tOff===''||x.tOff==null?null:+x.tOff;
-      row.getCell(9).value=x.people==null?null:+x.people;row.commit&&row.commit();added++});
+      row.getCell(9).value=x.people==null||x.people===''?null:+x.people;added++});
   }
-  return {added,skipped};
+  return added;
 }
 async function vtSave(wb,ym){
   wb.calcProperties={...(wb.calcProperties||{}),fullCalcOnLoad:true};
@@ -461,15 +465,27 @@ async function vtSave(wb,ym){
   a.download='Звіт по увімкненню вентиляції '+vtSheetName(ym)+'.xlsx';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
 }
 const vtSay=(t,err)=>{$('vtMsg').className='msg'+(err?' err':'');$('vtMsg').textContent=t};
-$('vtXMonth').onclick=async()=>{try{await vtLib();const ym=vt.date.slice(0,7),days=await vtMonthDays(ym);if(!days.length){vtSay('За цей місяць записів немає.');return}
-  const wb=new ExcelJS.Workbook(),ws=vtNewSheet(wb,vtSheetName(ym)),res=vtFill(ws,days);await vtSave(wb,ym);vtSay('Збережено: '+res.added+' записів за '+vtSheetName(ym).toLowerCase()+'.')}
+// ⬇ повний звіт: кожен місяць, що є в журналі (включно з імпортованим файлом), — окремий аркуш
+$('vtXMonth').onclick=async()=>{try{await vtLib();const by=await vtAll(),ms=Object.keys(by).sort();if(!ms.length){vtSay('Записів ще немає.');return}
+  const wb=new ExcelJS.Workbook();let n=0;for(const ym of ms)n+=vtFill(vtNewSheet(wb,vtSheetName(ym)),by[ym]);
+  await vtSave(wb,vt.date.slice(0,7)>ms[ms.length-1]?ms[ms.length-1]:vt.date.slice(0,7));vtSay('Збережено повний звіт: '+n+' записів, аркушів: '+ms.length+'.')}
   catch(e){vtSay('Не вдалося створити Excel.',true)}};
+// 📥 імпорт вашого звіту: усі аркуші → журнал (дата з колонки A переноситься на рядки нижче; повторний імпорт не дублює)
 $('vtFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
-  try{await vtLib();const ym=vt.date.slice(0,7),name=vtSheetName(ym),wb=new ExcelJS.Workbook();await wb.xlsx.load(await f.arrayBuffer());
-    let ws=wb.getWorksheet(name),made=false;if(!ws){ws=vtNewSheet(wb,name);made=true}
-    const days=await vtMonthDays(ym),res=vtFill(ws,days);await vtSave(wb,ym);
-    vtSay((made?'Додано аркуш «'+name+'». ':'')+'Дописано записів: '+res.added+(res.skipped.length?' · уже були у файлі: '+res.skipped.join(', '):'')+'.')}
-  catch(err){vtSay('Не вдалося відкрити файл — потрібен .xlsx.',true)}};
+  try{await vtLib();const wb=new ExcelJS.Workbook();await wb.xlsx.load(await f.arrayBuffer());
+    const add={};let rows=0;
+    wb.eachSheet(ws=>{let d=null,pib='';ws.eachRow({includeEmpty:false},(row,n)=>{if(n<2)return;
+      const nd=vtCellDate(row.getCell(1).value);if(nd){d=nd;pib=String(vtVal(row.getCell(2).value)||'').trim()||pib}
+      const on=vtCellTime(row.getCell(3).value),off=vtCellTime(row.getCell(4).value),hall=vtHallKey(row.getCell(6).value);
+      if(!d||!on||!hall)return;
+      const id='x'+(on+hall).replace(/\W/g,'');(add[d]=add[d]||{})[id]={hall,on,off,tOn:vtCellNum(row.getCell(7).value),tOff:vtCellNum(row.getCell(8).value),people:vtCellNum(row.getCell(9).value)||null,pm:true,pib:pib||undefined,imp:1};rows++})});
+    if(!rows){vtSay('У файлі не знайдено записів (очікуються колонки: Дата, П.І.Б., Увімкнення, Вимкнення, …, Зал, …).',true);return}
+    const cur=await (await fetch(vtPath(''),{cache:'no-store'})).json()||{};let saved=0,dup=0;
+    for(const [d,recs] of Object.entries(add)){const ex=Object.values(cur[d]||{});const put={};
+      for(const [id,r] of Object.entries(recs)){if(ex.some(x=>x&&x.on===r.on&&x.hall===r.hall)){dup++;continue}put[id]=JSON.parse(JSON.stringify(r));saved++}
+      if(Object.keys(put).length){const r=await fetch(vtPath(d),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(put)});if(!r.ok)throw new Error(r.status)}}
+    await vtLoad();vtSay('Завантажено з файлу: '+saved+' записів'+(dup?' (ще '+dup+' вже були в журналі)':'')+'. Тепер «Excel — повний звіт» міститиме і їх, і нові.')}
+  catch(err){vtSay('Не вдалося прочитати файл — потрібен .xlsx звіту вентиляції.',true)}};
 /* ---------- аналізатор: графік продажів по днях місяця для кожного міста ---------- */
 const AN_COL={vinnytsia:'#ff9d2e',chernivtsi:'#3ccf7a',odessa:'#5aa9ff',kyiv:'#ff6b9a'};
 const MONTHS_UA=['Січень','Лютий','Березень','Квітень','Травень','Червень','Липень','Серпень','Вересень','Жовтень','Листопад','Грудень'];
