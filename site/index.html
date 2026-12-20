@@ -154,7 +154,9 @@ textarea{width:100%;box-sizing:border-box;min-height:90px;background:var(--bg);b
 .an-empty{padding:40px 10px;text-align:center;color:var(--muted)}
 .vt-btn{background:linear-gradient(135deg,#1fb5a8,#3a7bff);box-shadow:0 4px 14px -4px rgb(31 181 168 / .6)}
 .vt-dlg{max-width:min(1100px,100%)}
-.vt-sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin-bottom:14px}
+.vt-sw{display:flex;flex-direction:column;gap:12px;margin-bottom:14px}
+.vt-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.vt-svc{padding-top:12px;border-top:1px dashed var(--line)}
 .vt-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
 .vt-item.on{border-color:#1fb5a8;background:color-mix(in srgb,#1fb5a8 14%,var(--bg))}
 .vt-item b{font-size:15px;min-width:76px}
@@ -371,7 +373,9 @@ function drawVent(){
   $('vtSub').textContent=cinema.name+' · '+fmtDate(vt.date);
   const list=Object.entries(vt.recs).sort((a,b)=>(hm2m(a[1].on)||0)-(hm2m(b[1].on)||0));
   const run=Object.fromEntries(list.filter(([,r])=>!r.off).map(([id,r])=>[r.hall,[id,r]]));
-  $('vtSw').innerHTML=VT_HALLS.map(([k,l])=>{const x=run[k];return `<label class="vt-item${x?' on':''}"><span><b>${/\d/.test(l)?'Зал '+l:l[0].toUpperCase()+l.slice(1)}</b><small>${x?'увімкнено о '+esc(x[1].on)+' · '+m2hm(vtWorked(x[1],true)):'вимкнено'}</small></span><span class="switch"><input type="checkbox" role="switch" data-vh="${k}"${x?' checked':''}${isToday?'':' disabled'}><span class="track" aria-hidden="true"></span></span></label>`}).join('');
+  // зали окремо, фоє й апаратна — з нового рядка, щоб не змішувались із залами
+  const card=([k,l])=>{const x=run[k];return `<label class="vt-item${x?' on':''}"><span><b>${/\d/.test(l)?'Зал '+l:l[0].toUpperCase()+l.slice(1)}</b><small>${x?'увімкнено о '+esc(x[1].on)+' · '+m2hm(vtWorked(x[1],true)):'вимкнено'}</small></span><span class="switch"><input type="checkbox" role="switch" data-vh="${k}"${x?' checked':''}${isToday?'':' disabled'}><span class="track" aria-hidden="true"></span></span></label>`};
+  $('vtSw').innerHTML=`<div class="vt-grid">${VT_HALLS.slice(0,7).map(card).join('')}</div><div class="vt-grid vt-svc">${VT_HALLS.slice(7).map(card).join('')}</div>`;
   const tot=list.reduce((a,[,r])=>a+vtWorked(r,isToday),0);
   const pib=esc(localStorage.getItem('mvz_vt_pib')||'Донський О.В.');
   $('vtTable').innerHTML=`<thead><tr><th>Дата</th><th>П.І.Б.</th><th>Увімкнення</th><th>Вимкнення</th><th>Відпрацьовано</th><th>Зал</th><th>Температура при вмиканні</th><th>Температура при вимкненні</th><th>Кількість людей на сеансі</th><th></th></tr></thead><tbody>`+
