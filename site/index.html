@@ -251,8 +251,9 @@ textarea{width:100%;box-sizing:border-box;min-height:90px;background:var(--bg);b
     <div class="dlg-f vt-f">
       <label>П.І.Б. <input class="pin" id="vtPib" style="width:170px"></label>
       <span style="flex:1"></span>
-      <button class="btn ghost sm" type="button" id="vtXDay">⬇ Excel за день</button>
-      <button class="btn sm" type="button" id="vtXMonth">⬇ Excel за місяць</button>
+      <label class="btn ghost sm" for="vtFile" title="Відкрийте ваш «Звіт по увімкненню вентиляції…» — нові дні допишуться в аркуш місяця, решта аркушів лишиться як є">📂 Дописати в мій файл</label>
+      <input type="file" id="vtFile" accept=".xlsx" hidden>
+      <button class="btn sm" type="button" id="vtXMonth">⬇ Новий файл за місяць</button>
     </div>
   </div>
 </div>
@@ -382,12 +383,15 @@ function drawVent(){
     (list.length?list.map(([id,r],i)=>`<tr class="${r.off?'':'run'}" data-id="${id}"><td class="y">${i?'':esc(fmtDot(vt.date))}</td><td class="y">${i?'':pib}</td>
       <td><input data-f="on" value="${esc(r.on||'')}" inputmode="numeric" aria-label="Увімкнення"></td><td><input data-f="off" value="${esc(r.off||'')}" placeholder="${r.off?'':'працює'}" inputmode="numeric" aria-label="Вимкнення"></td>
       <td>${r.on?m2hm(vtWorked(r,isToday)):''}</td><td>${esc(VT_LBL[r.hall]||r.hall)}</td>
-      <td><input data-f="tOn" value="${esc(r.tOn??'')}" inputmode="decimal" aria-label="Температура при вмиканні"></td><td><input data-f="tOff" value="${esc(r.tOff??'')}" inputmode="decimal" aria-label="Температура при вимкненні"></td>
+      <td><input data-f="tOn" value="${esc(tTxt(r.tOn))}" inputmode="decimal" aria-label="Температура при вмиканні"></td><td><input data-f="tOff" value="${esc(tTxt(r.tOff))}" inputmode="decimal" aria-label="Температура при вимкненні"></td>
       <td><input data-f="people" value="${esc(r.people??'')}" inputmode="numeric" title="${r.pm?'вписано вручну':'з розкладу, оновлюється само'}" aria-label="Кількість людей"></td>
       <td>${i===0?'':''}<button class="del" type="button" data-del="${id}" title="Видалити запис">✕</button></td></tr>`).join('')
       :`<tr><td colspan="10" style="padding:18px;color:var(--muted)">За цей день записів немає. Перемкніть слайдер, щоб увімкнути вентиляцію.</td></tr>`)+
     `</tbody><tfoot><tr><td colspan="4"></td><td class="tot" title="Загальний час роботи вентиляції">${m2hm(tot)}</td><td colspan="5" style="text-align:left;color:var(--muted)">загальний час роботи</td></tr></tfoot>`;
 }
+// температура: «235» → 23,5; «24» → 24; «23,5» або «23.5» → 23,5
+function vtTemp(v){v=String(v??'').trim().replace(',','.');if(v==='')return '';if(/^\d{3}$/.test(v))return +v/10;if(/^\d+(\.\d+)?$/.test(v))return +v;return ''}
+const tTxt=v=>v===''||v==null?'':String(v).replace('.',',');
 const fmtDot=d=>d.slice(8,10)+'.'+d.slice(5,7)+'.'+d.slice(0,4);
 $('openVent').onclick=()=>{vt.date=todayStr();$('vtDate').value=vt.date;$('vtPib').value=localStorage.getItem('mvz_vt_pib')||'Донський О.В.';$('vtOverlay').hidden=false;drawVent();vtLoad();
   clearInterval(vt.timer);vt.timer=setInterval(()=>{if(!$('vtOverlay').hidden)vtLoad()},30000)};
@@ -405,32 +409,67 @@ $('vtSw').addEventListener('change',async e=>{const i=e.target.closest('input[da
 $('vtTable').addEventListener('change',e=>{const i=e.target.closest('input[data-f]');if(!i)return;const id=i.closest('tr').dataset.id,r={...vt.recs[id]},f=i.dataset.f;let v=i.value.trim();
   if(f==='on'||f==='off'){if(/^\d{3,4}$/.test(v))v=v.slice(0,-2)+':'+v.slice(-2);if(v&&hm2m(v)==null){drawVent();return}if(v)v=m2hm(hm2m(v)).padStart(5,'0')}
   if(f==='people'){r.pm=v!=='';v=v===''?vtPeople(r):+v}
+  if(f==='tOn'||f==='tOff')v=vtTemp(v);
   r[f]=v;vtPut(id,r)});
 $('vtTable').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b&&confirm('Видалити цей запис вентиляції?'))vtPut(b.dataset.del,null)});
-// Excel (як таблиця «Вентиляція»: аркуш на день, жовті «Дата» і «П.І.Б.», помаранчева клітинка — загальний час)
-async function vtExcel(days){
-  if(!window.ExcelJS){await new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)})}
-  const wb=new ExcelJS.Workbook(),pib=localStorage.getItem('mvz_vt_pib')||'Донський О.В.';
-  const thin={style:'thin',color:{argb:'FF000000'}},bd={top:thin,left:thin,bottom:thin,right:thin};
-  for(const [d,recs] of days){
-    const ws=wb.addWorksheet(fmtDot(d).slice(0,5));
-    ws.columns=[14,18,13,13,14,10,15,15,14,10].map(w=>({width:w}));
-    const H=['Дата','П.І.Б.','Увімкнення','Вимкнення','Відпрацьовано','Зал','Температура при вмиканні','Температура при вимкненні','Кількість людей на сеансі'];
-    const hr=ws.addRow(H);hr.height=36;hr.eachCell(c=>{c.font={bold:true};c.alignment={horizontal:'center',vertical:'middle',wrapText:true};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFC9DAF8'}};c.border=bd});
-    const list=Object.values(recs||{}).sort((a,b)=>(hm2m(a.on)||0)-(hm2m(b.on)||0));let tot=0;
-    list.forEach((r,i)=>{const w=vtWorked(r,false);tot+=w;
-      const row=ws.addRow([i?'':fmtDot(d),i?'':pib,r.on||'',r.off||'',r.off?m2hm(w):'',/^\d$/.test(r.hall)?+r.hall:(VT_LBL[r.hall]||r.hall),r.tOn===''||r.tOn==null?'':(+r.tOn||r.tOn),r.tOff===''||r.tOff==null?'':(+r.tOff||r.tOff),r.people==null?'':r.people]);
-      row.eachCell({includeEmpty:true},(c,n)=>{if(n>9)return;c.alignment={horizontal:'center'};c.border=bd;if(n<=2)c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFF00'}}})});
-    const t=ws.getCell('J2');t.value=m2hm(tot);t.font={bold:true};t.alignment={horizontal:'right'};t.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFF99A1C'}};t.border=bd;
+// ── Excel: «Звіт по увімкненню вентиляції <Місяць> <рік>», кожен місяць — окремий аркуш «Грудень 2026»
+// Можна відкрити свій файл — нові дні допишуться в аркуш місяця (дні, що вже є у файлі, не дублюються)
+async function vtLib(){if(!window.ExcelJS)await new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)})}
+const vtSheetName=ym=>MONTHS_UA[+ym.slice(5)-1]+' '+ym.slice(0,4);
+const VT_FILL=c=>({type:'pattern',pattern:'solid',fgColor:{argb:c}});
+const VT_THIN={style:'thin',color:{argb:'FF000000'}},VT_BD={top:VT_THIN,left:VT_THIN,bottom:VT_THIN,right:VT_THIN};
+const VT_FONT={name:'Times New Roman',size:11};
+// новий аркуш місяця — як у вашому звіті: зелене «Увімкнення», червоне «Вимкнення», жовті «Дата»/«П.І.Б.», «Години» з підсумком
+function vtNewSheet(wb,name){
+  const ws=wb.addWorksheet(name);
+  ws.columns=[11,17,12,12,13,10,17,17,14,15].map(w=>({width:w}));
+  const H=['Дата','П.І.Б.','Увімкнення','Вимкнення','Відпрацьовано','Зал','Температура при включенні','Температура при виключенні','Кількість людей на сеансі','Години'];
+  const hr=ws.getRow(1);hr.height=42;
+  H.forEach((t,k)=>{const c=hr.getCell(k+1);c.value=t;c.font={...VT_FONT,bold:true};c.alignment={horizontal:'center',vertical:'middle',wrapText:true};c.border=VT_BD;
+    c.fill=VT_FILL(k===2?'FF00B050':k===3?'FFFF0000':'FFC9DAF8')});
+  for(let r=2;r<=60;r++)vtStyleRow(ws,r);
+  const j=ws.getCell('J2');ws.mergeCells('J2:J3');j.value={formula:'SUM(E2:E1000)'};j.numFmt='[h]:mm';j.fill=VT_FILL('FFFF9900');j.border=VT_BD;j.font=VT_FONT;j.alignment={horizontal:'center',vertical:'middle'};
+  return ws;
+}
+function vtStyleRow(ws,r){
+  for(let k=1;k<=9;k++){const c=ws.getRow(r).getCell(k);c.border=VT_BD;c.font=VT_FONT;c.alignment={horizontal:'center',vertical:'middle'};
+    if(k<=2)c.fill=VT_FILL('FFFFFF00');if(k===3||k===4||k===5)c.numFmt='h:mm'}
+  const e=ws.getRow(r).getCell(5);if(!e.formula)e.value={formula:`IF(D${r}="","",MOD(D${r}-C${r},1))`};
+}
+const vtCellDate=v=>{if(v instanceof Date)return v.toISOString().slice(0,10);const m=/^(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(String(v&&v.result!==undefined?v.result:v||'').trim());return m?m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'):null};
+async function vtMonthDays(ym){const r=await fetch(vtPath(''),{cache:'no-store'});const all=(r.ok&&await r.json())||{};
+  return Object.keys(all).filter(d=>d.startsWith(ym)).sort().map(d=>[d,Object.values(all[d]||{}).filter(x=>x&&x.on&&x.off).sort((a,b)=>hm2m(a.on)-hm2m(b.on))]).filter(([,l])=>l.length)}
+function vtFill(ws,days){
+  const has=new Set();let last=1;
+  ws.eachRow({includeEmpty:false},(row,n)=>{if(n<2)return;const d=vtCellDate(row.getCell(1).value);if(d)has.add(d);if(row.getCell(3).value!=null&&row.getCell(3).value!=='')last=Math.max(last,n)});
+  const pib=localStorage.getItem('mvz_vt_pib')||'Донський О.В.';let added=0,skipped=[];
+  for(const [d,list] of days){
+    if(has.has(d)){skipped.push(fmtDot(d).slice(0,5));continue}
+    list.forEach((x,k)=>{const r=++last;vtStyleRow(ws,r);const row=ws.getRow(r);
+      if(!k){row.getCell(1).value=fmtDot(d);row.getCell(2).value=pib}
+      row.getCell(3).value=hm2m(x.on)/1440;row.getCell(4).value=hm2m(x.off)/1440;
+      row.getCell(6).value=/^\d$/.test(x.hall)?+x.hall:(VT_LBL[x.hall]||x.hall);
+      row.getCell(7).value=x.tOn===''||x.tOn==null?null:+x.tOn;row.getCell(8).value=x.tOff===''||x.tOff==null?null:+x.tOff;
+      row.getCell(9).value=x.people==null?null:+x.people;row.commit&&row.commit();added++});
   }
+  return {added,skipped};
+}
+async function vtSave(wb,ym){
+  wb.calcProperties={...(wb.calcProperties||{}),fullCalcOnLoad:true};
   const buf=await wb.xlsx.writeBuffer(),a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
-  a.download='Вентиляція '+cinema.name+' '+(days.length===1?fmtDot(days[0][0]):days[0][0].slice(0,7))+'.xlsx';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
+  a.download='Звіт по увімкненню вентиляції '+vtSheetName(ym)+'.xlsx';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
 }
-$('vtXDay').onclick=async()=>{try{await vtExcel([[vt.date,vt.recs]])}catch(e){$('vtMsg').className='msg err';$('vtMsg').textContent='Не вдалося створити Excel.'}};
-$('vtXMonth').onclick=async()=>{try{const r=await fetch(vtPath(''),{cache:'no-store'});const all=(r.ok&&await r.json())||{};const ym=vt.date.slice(0,7);
-  const days=Object.keys(all).filter(d=>d.startsWith(ym)).sort().map(d=>[d,all[d]]);if(!days.length){$('vtMsg').className='msg';$('vtMsg').textContent='За цей місяць записів немає.';return}await vtExcel(days)}
-  catch(e){$('vtMsg').className='msg err';$('vtMsg').textContent='Не вдалося створити Excel.'}};
+const vtSay=(t,err)=>{$('vtMsg').className='msg'+(err?' err':'');$('vtMsg').textContent=t};
+$('vtXMonth').onclick=async()=>{try{await vtLib();const ym=vt.date.slice(0,7),days=await vtMonthDays(ym);if(!days.length){vtSay('За цей місяць записів немає.');return}
+  const wb=new ExcelJS.Workbook(),ws=vtNewSheet(wb,vtSheetName(ym)),res=vtFill(ws,days);await vtSave(wb,ym);vtSay('Збережено: '+res.added+' записів за '+vtSheetName(ym).toLowerCase()+'.')}
+  catch(e){vtSay('Не вдалося створити Excel.',true)}};
+$('vtFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{await vtLib();const ym=vt.date.slice(0,7),name=vtSheetName(ym),wb=new ExcelJS.Workbook();await wb.xlsx.load(await f.arrayBuffer());
+    let ws=wb.getWorksheet(name),made=false;if(!ws){ws=vtNewSheet(wb,name);made=true}
+    const days=await vtMonthDays(ym),res=vtFill(ws,days);await vtSave(wb,ym);
+    vtSay((made?'Додано аркуш «'+name+'». ':'')+'Дописано записів: '+res.added+(res.skipped.length?' · уже були у файлі: '+res.skipped.join(', '):'')+'.')}
+  catch(err){vtSay('Не вдалося відкрити файл — потрібен .xlsx.',true)}};
 /* ---------- аналізатор: графік продажів по днях місяця для кожного міста ---------- */
 const AN_COL={vinnytsia:'#ff9d2e',chernivtsi:'#3ccf7a',odessa:'#5aa9ff',kyiv:'#ff6b9a'};
 const MONTHS_UA=['Січень','Лютий','Березень','Квітень','Травень','Червень','Липень','Серпень','Вересень','Жовтень','Листопад','Грудень'];
