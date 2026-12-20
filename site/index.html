@@ -356,10 +356,9 @@ async function vtLoad(){
   await vtSyncPeople();drawVent();
 }
 async function vtPut(id,rec){
-  vt.recs[id]=rec;drawVent();
+  if(rec)vt.recs[id]=rec;else delete vt.recs[id];drawVent();
   try{const r=await fetch(vtPath(vt.date+'/'+id),{method:rec?'PUT':'DELETE',headers:{'Content-Type':'application/json'},body:rec?JSON.stringify(rec):undefined});if(!r.ok)throw new Error(r.status)}
   catch(e){$('vtMsg').className='msg err';$('vtMsg').textContent='Не збереглося — немає зв’язку або невірний PIN.'}
-  if(!rec)delete vt.recs[id];
 }
 // кількість гостей підтягується з розкладу, поки її не змінили вручну (докупили квитки — число оновиться)
 async function vtSyncPeople(){
