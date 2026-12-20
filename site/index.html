@@ -180,6 +180,8 @@ textarea{width:100%;box-sizing:border-box;min-height:90px;background:var(--bg);b
 .vt-empty{padding:16px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:10px}
 .vt-meta{display:contents}
 .vt-tl{font-size:11px;color:var(--muted);margin-left:4px}
+/* iPhone збільшує сторінку, якщо в полі шрифт менший за 16px — тут 16px, тож при вводі нічого не «з'їжджає» */
+@media (pointer:coarse){.vt-dlg input,.vt-dlg select{font-size:16px!important}.vt-rec{font-size:15px}.vt-rec input{padding:2px 1px}}
 .vt-rec input[data-f="tOn"],.vt-rec input[data-f="tOff"]{border-radius:7px;font-weight:700}
 .vt-rec input[data-f="tOn"]{background:rgb(255 140 60 / .16);border-color:rgb(255 140 60 / .55);color:#ffb37a}
 .vt-rec input[data-f="tOff"]{background:rgb(90 169 255 / .16);border-color:rgb(90 169 255 / .55);color:#9cc9ff}
@@ -191,7 +193,7 @@ textarea{width:100%;box-sizing:border-box;min-height:90px;background:var(--bg);b
   .vt-time{justify-self:start}
   .vt-h{grid-area:1/1}.vt-time{grid-area:1/2}.vt-dur{grid-area:1/3}.vt-rec .del{grid-area:1/4}
   .vt-meta{display:flex;flex-wrap:nowrap;grid-row:2;grid-column:2 / -1;gap:14px;align-items:center}
-  .vt-rec .vt-fl input{width:38px}
+  .vt-rec .vt-fl input{width:42px}
 }
 .vt-t{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
 .vt-t th{background:#c9daf8;color:#111;font-weight:700;padding:6px 8px;border:1px solid #555;font-size:12.5px}
