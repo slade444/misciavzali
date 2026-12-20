@@ -189,10 +189,14 @@ textarea{width:100%;box-sizing:border-box;min-height:90px;background:var(--bg);b
 .vt-rec input[data-f="tOff"]:focus{background:rgb(90 169 255 / .28)}
 .vt-rec input.vt-off{width:62px}
 @media (max-width:560px){
-  .vt-rec{grid-template-columns:54px 1fr auto 22px;gap:4px 10px;column-gap:10px!important;padding:8px 10px}
+  .vt-rec{grid-template-columns:auto 1fr auto 22px;gap:4px 10px;column-gap:12px!important;padding:8px 10px}
   .vt-time{justify-self:start}
   .vt-h{grid-area:1/1}.vt-time{grid-area:1/2}.vt-dur{grid-area:1/3}.vt-rec .del{grid-area:1/4}
-  .vt-meta{display:flex;flex-wrap:nowrap;grid-row:2;grid-column:2 / -1;gap:14px;align-items:center}
+  /* кількість проданих — під номером залу, температура — поруч у тому ж рядку */
+  .vt-meta{display:contents}
+  .vt-meta .vt-fl:first-child{grid-area:2/1;gap:2px}
+  .vt-meta .vt-fl:first-child input{width:40px;text-align:left}
+  .vt-meta .vt-fl:last-child{grid-area:2/2/3/-1}
   .vt-rec .vt-fl input{width:42px}
 }
 .vt-t{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
