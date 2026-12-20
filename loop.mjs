@@ -131,6 +131,8 @@ if (FB && PIN) {
       cinemas: { '.read': true, '.write': false },
       durations: { '.read': true, '.write': false },
       stats: { '.read': true, '.write': false },
+      // журнал вентиляції: доступ лише за шляхом із правильним PIN (vent/<PIN>/<місто>/<дата>/<запис>)
+      vent: { $k: { '.read': `$k === ${JSON.stringify(PIN)}`, '.write': `$k === ${JSON.stringify(PIN)}` } },
       inbox: { $id: {
         '.write': `!data.exists() && newData.child('pin').val() === ${JSON.stringify(PIN)}`,
         '.validate': "newData.hasChildren(['pin','slug','key','min']) && newData.child('min').isNumber() && (newData.child('min').val() === 0 || (newData.child('min').val() >= 30 && newData.child('min').val() <= 400))",

@@ -152,6 +152,27 @@ textarea{width:100%;box-sizing:border-box;min-height:90px;background:var(--bg);b
 .an-tip div{display:flex;gap:8px;align-items:center;justify-content:space-between}
 .an-tip i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
 .an-empty{padding:40px 10px;text-align:center;color:var(--muted)}
+.vt-btn{background:linear-gradient(135deg,#1fb5a8,#3a7bff);box-shadow:0 4px 14px -4px rgb(31 181 168 / .6)}
+.vt-dlg{max-width:min(1100px,100%)}
+.vt-sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin-bottom:14px}
+.vt-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.vt-item.on{border-color:#1fb5a8;background:color-mix(in srgb,#1fb5a8 14%,var(--bg))}
+.vt-item b{font-size:15px;min-width:76px}
+.vt-item small{display:block;color:var(--muted);font-size:11.5px;font-variant-numeric:tabular-nums}
+.vt-item .switch{margin-left:auto}
+.vt-item.on .track{background:#1fb5a8}
+.vt-tw{overflow-x:auto}
+.vt-t{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+.vt-t th{background:#c9daf8;color:#111;font-weight:700;padding:6px 8px;border:1px solid #555;font-size:12.5px}
+.vt-t td{border:1px solid var(--line);padding:3px 6px;text-align:center}
+.vt-t td.y{background:#fff200;color:#111}
+.vt-t td.tot{background:#f99a1c;color:#111;font-weight:800;font-size:15px}
+.vt-t input{font:inherit;color:inherit;background:transparent;border:1px solid transparent;border-radius:5px;width:64px;text-align:center;padding:3px}
+.vt-t input:hover,.vt-t input:focus{border-color:var(--line);background:var(--bg)}
+.vt-t tr.run td{background:color-mix(in srgb,#1fb5a8 12%,transparent)}
+.vt-t td.y,.vt-t tr.run td.y{background:#fff200}
+.vt-t .del{all:unset;cursor:pointer;color:var(--bad);padding:2px 6px}
+.vt-f{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .tab-m{font-weight:500;opacity:.75;font-variant-numeric:tabular-nums}
 .seat{width:var(--sz);height:var(--sz);border-radius:calc(var(--sz) * .22);background:var(--free);font-family:var(--mono);font-size:calc(var(--sz) * .56);line-height:var(--sz);text-align:center;color:var(--fg);overflow:hidden}
 .seat.sold{background:var(--sold);color:#1c1a26}
@@ -189,6 +210,7 @@ textarea{width:100%;box-sizing:border-box;min-height:90px;background:var(--bg);b
       <select id="dateSel" aria-label="Дата"></select>
       <label class="switch" for="simple"><input type="checkbox" id="simple" role="switch"><span class="track" aria-hidden="true"></span>Спрощений перегляд</label>
       <button class="btn an-btn" id="openAn" type="button">📈 Аналізатор</button>
+      <button class="btn vt-btn" id="openVent" type="button" hidden>🌀 Вентиляція</button>
       <button class="btn ghost" id="reload" type="button">Оновити зараз</button>
     </div>
   </header>
@@ -209,6 +231,29 @@ textarea{width:100%;box-sizing:border-box;min-height:90px;background:var(--bg);b
   </details>
 
   </div>
+
+<div class="overlay" id="vtOverlay" hidden>
+  <div class="dlg vt-dlg" role="dialog" aria-modal="true" aria-labelledby="vtTitle">
+    <div class="dlg-h">
+      <h2 id="vtTitle">🌀 Вентиляція<span id="vtSub"></span></h2>
+      <div class="controls">
+        <input type="date" id="vtDate" class="pin" style="width:auto" aria-label="Дата">
+        <button class="close" type="button" id="vtClose" aria-label="Закрити">×</button>
+      </div>
+    </div>
+    <div class="dlg-b">
+      <div class="vt-sw" id="vtSw"></div>
+      <div class="vt-tw"><table class="vt-t" id="vtTable"></table></div>
+      <div class="msg" id="vtMsg" role="status"></div>
+    </div>
+    <div class="dlg-f vt-f">
+      <label>П.І.Б. <input class="pin" id="vtPib" style="width:170px"></label>
+      <span style="flex:1"></span>
+      <button class="btn ghost sm" type="button" id="vtXDay">⬇ Excel за день</button>
+      <button class="btn sm" type="button" id="vtXMonth">⬇ Excel за місяць</button>
+    </div>
+  </div>
+</div>
 
 <div class="overlay" id="anOverlay" hidden>
   <div class="dlg an-dlg" role="dialog" aria-modal="true" aria-labelledby="anTitle">
@@ -280,6 +325,107 @@ const MONTH_NAME=['січень','лютий','березень','квітень
 function monthSold(slug){const m=STATS&&STATS[slug]&&STATS[slug][curYM()];if(!m)return null;return Object.values(m).reduce((a,b)=>a+(+b||0),0)}
 async function loadStats(){if(!DB_URL)return;try{const r=await fetch(DB_URL+'/stats.json',{cache:'no-store'});if(r.ok){STATS=await r.json();drawTabs()}}catch(e){}}
 setTimeout(loadStats,500);
+/* ---------- 🌀 вентиляція: журнал по залах (видно лише з правильним PIN) ---------- */
+const VT_HALLS=[['1','1'],['2','2'],['3','3'],['4','4'],['5','5'],['6','6'],['7','7'],['foyer','фоє'],['aparat','апаратна']];
+const VT_LBL=Object.fromEntries(VT_HALLS);
+const vt={pin:'',date:null,recs:{},timer:null};
+const vtPath=p=>DB_URL+'/vent/'+encodeURIComponent(vt.pin)+'/'+cinema.slug+(p?'/'+p:'')+'.json';
+const nowHM=()=>new Date().toLocaleTimeString('uk-UA',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit',hour12:false});
+const hm2m=t=>{const m=/^(\d{1,2}):(\d{2})$/.exec(String(t||''));return m?+m[1]*60+ +m[2]:null};
+const m2hm=m=>Math.floor(m/60)+':'+String(m%60).padStart(2,'0');
+function vtWorked(r,live){const a=hm2m(r.on);let b=hm2m(r.off);if(a==null)return 0;if(b==null){if(!live)return 0;b=hm2m(nowHM())}if(b<a)b+=1440;return b-a}
+async function vtCheckPin(){
+  const pin=($('pin').value||'').trim();vt.pin=pin;
+  if(!pin||!DB_URL){$('openVent').hidden=true;return}
+  try{const r=await fetch(DB_URL+'/vent/'+encodeURIComponent(pin)+'.json?shallow=true',{cache:'no-store'});$('openVent').hidden=!r.ok}catch(e){$('openVent').hidden=true}
+}
+setTimeout(vtCheckPin,600);$('pin').addEventListener('input',()=>{clearTimeout(vt.pc);vt.pc=setTimeout(vtCheckPin,500)});
+// глядачі: сеанс у цьому залі, що найбільше перекривається з часом роботи вентиляції (або найближчий після увімкнення)
+function vtPeople(r){
+  if(!/^\d$/.test(r.hall)||!state.raw)return null;
+  const h=hallsFor(state.raw,vt.date).find(x=>String(x.hall)===r.hall);if(!h)return null;
+  const a=hm2m(r.on);let b=hm2m(r.off);if(a==null)return null;if(b==null)b=Math.max(a+1,hm2m(nowHM()));if(b<a)b+=1440;
+  let best=null,bo=-1;
+  for(const x of h.sessions){const s0=hm2m(hhmm(x.time));let e0=hm2m(x.end)||(s0+120);if(e0<s0)e0+=1440;const ov=Math.min(b,e0)-Math.max(a,s0);
+    const sc=ov>0?ov:(s0>=a&&s0-a<=60?0.5:-1);if(sc>bo){bo=sc;best=x}}
+  return bo>=0&&best?best.sold:null;
+}
+async function vtLoad(){
+  try{const r=await fetch(vtPath(vt.date),{cache:'no-store'});if(!r.ok)throw new Error(r.status);vt.recs=(await r.json())||{};$('vtMsg').textContent=''}
+  catch(e){$('vtMsg').className='msg err';$('vtMsg').textContent='Не вдалося завантажити журнал вентиляції (перевірте PIN).'}
+  await vtSyncPeople();drawVent();
+}
+async function vtPut(id,rec){
+  vt.recs[id]=rec;drawVent();
+  try{const r=await fetch(vtPath(vt.date+'/'+id),{method:rec?'PUT':'DELETE',headers:{'Content-Type':'application/json'},body:rec?JSON.stringify(rec):undefined});if(!r.ok)throw new Error(r.status)}
+  catch(e){$('vtMsg').className='msg err';$('vtMsg').textContent='Не збереглося — немає зв’язку або невірний PIN.'}
+  if(!rec)delete vt.recs[id];
+}
+// кількість гостей підтягується з розкладу, поки її не змінили вручну (докупили квитки — число оновиться)
+async function vtSyncPeople(){
+  if(vt.date!==state.date)return;
+  for(const [id,r] of Object.entries(vt.recs)){if(r.pm)continue;const n=vtPeople(r);if(n!=null&&n!==r.people)await vtPut(id,{...r,people:n})}
+}
+function drawVent(){
+  if($('vtOverlay').hidden)return;
+  const today=todayStr(),isToday=vt.date===today;
+  $('vtSub').textContent=cinema.name+' · '+fmtDate(vt.date);
+  const list=Object.entries(vt.recs).sort((a,b)=>(hm2m(a[1].on)||0)-(hm2m(b[1].on)||0));
+  const run=Object.fromEntries(list.filter(([,r])=>!r.off).map(([id,r])=>[r.hall,[id,r]]));
+  $('vtSw').innerHTML=VT_HALLS.map(([k,l])=>{const x=run[k];return `<label class="vt-item${x?' on':''}"><span><b>${/\d/.test(l)?'Зал '+l:l[0].toUpperCase()+l.slice(1)}</b><small>${x?'увімкнено о '+esc(x[1].on)+' · '+m2hm(vtWorked(x[1],true)):'вимкнено'}</small></span><span class="switch"><input type="checkbox" role="switch" data-vh="${k}"${x?' checked':''}${isToday?'':' disabled'}><span class="track" aria-hidden="true"></span></span></label>`}).join('');
+  const tot=list.reduce((a,[,r])=>a+vtWorked(r,isToday),0);
+  const pib=esc(localStorage.getItem('mvz_vt_pib')||'Донський О.В.');
+  $('vtTable').innerHTML=`<thead><tr><th>Дата</th><th>П.І.Б.</th><th>Увімкнення</th><th>Вимкнення</th><th>Відпрацьовано</th><th>Зал</th><th>Температура при вмиканні</th><th>Температура при вимкненні</th><th>Кількість людей на сеансі</th><th></th></tr></thead><tbody>`+
+    (list.length?list.map(([id,r],i)=>`<tr class="${r.off?'':'run'}" data-id="${id}"><td class="y">${i?'':esc(fmtDot(vt.date))}</td><td class="y">${i?'':pib}</td>
+      <td><input data-f="on" value="${esc(r.on||'')}" inputmode="numeric" aria-label="Увімкнення"></td><td><input data-f="off" value="${esc(r.off||'')}" placeholder="${r.off?'':'працює'}" inputmode="numeric" aria-label="Вимкнення"></td>
+      <td>${r.on?m2hm(vtWorked(r,isToday)):''}</td><td>${esc(VT_LBL[r.hall]||r.hall)}</td>
+      <td><input data-f="tOn" value="${esc(r.tOn??'')}" inputmode="decimal" aria-label="Температура при вмиканні"></td><td><input data-f="tOff" value="${esc(r.tOff??'')}" inputmode="decimal" aria-label="Температура при вимкненні"></td>
+      <td><input data-f="people" value="${esc(r.people??'')}" inputmode="numeric" title="${r.pm?'вписано вручну':'з розкладу, оновлюється само'}" aria-label="Кількість людей"></td>
+      <td>${i===0?'':''}<button class="del" type="button" data-del="${id}" title="Видалити запис">✕</button></td></tr>`).join('')
+      :`<tr><td colspan="10" style="padding:18px;color:var(--muted)">За цей день записів немає. Перемкніть слайдер, щоб увімкнути вентиляцію.</td></tr>`)+
+    `</tbody><tfoot><tr><td colspan="4"></td><td class="tot" title="Загальний час роботи вентиляції">${m2hm(tot)}</td><td colspan="5" style="text-align:left;color:var(--muted)">загальний час роботи</td></tr></tfoot>`;
+}
+const fmtDot=d=>d.slice(8,10)+'.'+d.slice(5,7)+'.'+d.slice(0,4);
+$('openVent').onclick=()=>{vt.date=todayStr();$('vtDate').value=vt.date;$('vtPib').value=localStorage.getItem('mvz_vt_pib')||'Донський О.В.';$('vtOverlay').hidden=false;drawVent();vtLoad();
+  clearInterval(vt.timer);vt.timer=setInterval(()=>{if(!$('vtOverlay').hidden)vtLoad()},30000)};
+$('vtDate').onchange=e=>{vt.date=e.target.value||todayStr();vt.recs={};drawVent();vtLoad()};
+$('vtPib').onchange=e=>{localStorage.setItem('mvz_vt_pib',e.target.value.trim()||'Донський О.В.');drawVent()};
+const closeVt=()=>{$('vtOverlay').hidden=true;clearInterval(vt.timer)};
+$('vtClose').onclick=closeVt;$('vtOverlay').addEventListener('click',e=>{if(e.target===$('vtOverlay'))closeVt()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('vtOverlay').hidden)closeVt()});
+$('vtSw').addEventListener('change',async e=>{const i=e.target.closest('input[data-vh]');if(!i)return;const k=i.dataset.vh;
+  const run=Object.entries(vt.recs).find(([,r])=>r.hall===k&&!r.off);
+  if(i.checked&&!run){const id=Date.now().toString(36);const r={hall:k,on:nowHM(),off:'',tOn:'',tOff:'',people:null};r.people=vtPeople(r);await vtPut(id,r)}
+  else if(!i.checked&&run){await vtPut(run[0],{...run[1],off:nowHM(),people:run[1].pm?run[1].people:(vtPeople({...run[1],off:nowHM()})??run[1].people)})}});
+$('vtTable').addEventListener('change',e=>{const i=e.target.closest('input[data-f]');if(!i)return;const id=i.closest('tr').dataset.id,r={...vt.recs[id]},f=i.dataset.f;let v=i.value.trim();
+  if(f==='on'||f==='off'){if(/^\d{3,4}$/.test(v))v=v.slice(0,-2)+':'+v.slice(-2);if(v&&hm2m(v)==null){drawVent();return}if(v)v=m2hm(hm2m(v)).padStart(5,'0')}
+  if(f==='people'){r.pm=v!=='';v=v===''?vtPeople(r):+v}
+  r[f]=v;vtPut(id,r)});
+$('vtTable').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b&&confirm('Видалити цей запис вентиляції?'))vtPut(b.dataset.del,null)});
+// Excel (як таблиця «Вентиляція»: аркуш на день, жовті «Дата» і «П.І.Б.», помаранчева клітинка — загальний час)
+async function vtExcel(days){
+  if(!window.ExcelJS){await new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)})}
+  const wb=new ExcelJS.Workbook(),pib=localStorage.getItem('mvz_vt_pib')||'Донський О.В.';
+  const thin={style:'thin',color:{argb:'FF000000'}},bd={top:thin,left:thin,bottom:thin,right:thin};
+  for(const [d,recs] of days){
+    const ws=wb.addWorksheet(fmtDot(d).slice(0,5));
+    ws.columns=[14,18,13,13,14,10,15,15,14,10].map(w=>({width:w}));
+    const H=['Дата','П.І.Б.','Увімкнення','Вимкнення','Відпрацьовано','Зал','Температура при вмиканні','Температура при вимкненні','Кількість людей на сеансі'];
+    const hr=ws.addRow(H);hr.height=36;hr.eachCell(c=>{c.font={bold:true};c.alignment={horizontal:'center',vertical:'middle',wrapText:true};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFC9DAF8'}};c.border=bd});
+    const list=Object.values(recs||{}).sort((a,b)=>(hm2m(a.on)||0)-(hm2m(b.on)||0));let tot=0;
+    list.forEach((r,i)=>{const w=vtWorked(r,false);tot+=w;
+      const row=ws.addRow([i?'':fmtDot(d),i?'':pib,r.on||'',r.off||'',r.off?m2hm(w):'',/^\d$/.test(r.hall)?+r.hall:(VT_LBL[r.hall]||r.hall),r.tOn===''||r.tOn==null?'':(+r.tOn||r.tOn),r.tOff===''||r.tOff==null?'':(+r.tOff||r.tOff),r.people==null?'':r.people]);
+      row.eachCell({includeEmpty:true},(c,n)=>{if(n>9)return;c.alignment={horizontal:'center'};c.border=bd;if(n<=2)c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFF00'}}})});
+    const t=ws.getCell('J2');t.value=m2hm(tot);t.font={bold:true};t.alignment={horizontal:'right'};t.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFF99A1C'}};t.border=bd;
+  }
+  const buf=await wb.xlsx.writeBuffer(),a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  a.download='Вентиляція '+cinema.name+' '+(days.length===1?fmtDot(days[0][0]):days[0][0].slice(0,7))+'.xlsx';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
+}
+$('vtXDay').onclick=async()=>{try{await vtExcel([[vt.date,vt.recs]])}catch(e){$('vtMsg').className='msg err';$('vtMsg').textContent='Не вдалося створити Excel.'}};
+$('vtXMonth').onclick=async()=>{try{const r=await fetch(vtPath(''),{cache:'no-store'});const all=(r.ok&&await r.json())||{};const ym=vt.date.slice(0,7);
+  const days=Object.keys(all).filter(d=>d.startsWith(ym)).sort().map(d=>[d,all[d]]);if(!days.length){$('vtMsg').className='msg';$('vtMsg').textContent='За цей місяць записів немає.';return}await vtExcel(days)}
+  catch(e){$('vtMsg').className='msg err';$('vtMsg').textContent='Не вдалося створити Excel.'}};
 /* ---------- аналізатор: графік продажів по днях місяця для кожного міста ---------- */
 const AN_COL={vinnytsia:'#ff9d2e',chernivtsi:'#3ccf7a',odessa:'#5aa9ff',kyiv:'#ff6b9a'};
 const MONTHS_UA=['Січень','Лютий','Березень','Квітень','Травень','Червень','Липень','Серпень','Вересень','Жовтень','Листопад','Грудень'];
@@ -538,6 +684,7 @@ $('durList').addEventListener('click',async e=>{
 
 /* ---------- render ---------- */
 function render(){
+  try{if(!$('vtOverlay').hidden)vtSyncPeople().then(drawVent)}catch(e){}
   const ds=dates(state.raw);const today=todayStr();const yesterday=new Date(Date.now()-864e5).toLocaleDateString('sv-SE',{timeZone:'Europe/Kyiv'});
   if(!state.date||!ds.includes(state.date))state.date=ds.includes(today)?today:(ds[0]||today);
   $('dateSel').innerHTML=ds.map(d=>`<option value="${d}"${d===state.date?' selected':''}>${esc(fmtDate(d))}${d===today?' · сьогодні':d===yesterday?' · вчора':''}${d<today?' (архів)':''}</option>`).join('');
