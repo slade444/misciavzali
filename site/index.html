@@ -398,7 +398,9 @@ $('vtClose').onclick=closeVt;$('vtOverlay').addEventListener('click',e=>{if(e.ta
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('vtOverlay').hidden)closeVt()});
 $('vtSw').addEventListener('change',async e=>{const i=e.target.closest('input[data-vh]');if(!i)return;const k=i.dataset.vh;
   const run=Object.entries(vt.recs).find(([,r])=>r.hall===k&&!r.off);
-  if(i.checked&&!run){const id=Date.now().toString(36);const r={hall:k,on:nowHM(),off:'',tOn:'',tOff:'',people:null};r.people=vtPeople(r);await vtPut(id,r)}
+  if(i.checked&&!run){const id=Date.now().toString(36);const r={hall:k,on:nowHM(),off:'',tOn:'',tOff:'',people:null,ts:Date.now()};r.people=vtPeople(r);await vtPut(id,r)}
+  // вимкнули менш ніж за 3 хв після увімкнення — вважаємо помилковим натисканням і прибираємо запис
+  else if(!i.checked&&run&&(run[1].ts?Date.now()-run[1].ts<180000:vtWorked(run[1],true)<3)){await vtPut(run[0],null);$('vtMsg').className='msg';$('vtMsg').textContent='Вимкнено менш ніж за 3 хв — запис не збережено (помилкове натискання).'}
   else if(!i.checked&&run){await vtPut(run[0],{...run[1],off:nowHM(),people:run[1].pm?run[1].people:(vtPeople({...run[1],off:nowHM()})??run[1].people)})}});
 $('vtTable').addEventListener('change',e=>{const i=e.target.closest('input[data-f]');if(!i)return;const id=i.closest('tr').dataset.id,r={...vt.recs[id]},f=i.dataset.f;let v=i.value.trim();
   if(f==='on'||f==='off'){if(/^\d{3,4}$/.test(v))v=v.slice(0,-2)+':'+v.slice(-2);if(v&&hm2m(v)==null){drawVent();return}if(v)v=m2hm(hm2m(v)).padStart(5,'0')}
