@@ -180,6 +180,11 @@ textarea{width:100%;box-sizing:border-box;min-height:90px;background:var(--bg);b
 .vt-empty{padding:16px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:10px}
 .vt-meta{display:contents}
 .vt-tl{font-size:11px;color:var(--muted);margin-left:4px}
+.vt-rec input[data-f="tOn"],.vt-rec input[data-f="tOff"]{border-radius:7px;font-weight:700}
+.vt-rec input[data-f="tOn"]{background:rgb(255 140 60 / .16);border-color:rgb(255 140 60 / .55);color:#ffb37a}
+.vt-rec input[data-f="tOff"]{background:rgb(90 169 255 / .16);border-color:rgb(90 169 255 / .55);color:#9cc9ff}
+.vt-rec input[data-f="tOn"]:focus{background:rgb(255 140 60 / .28)}
+.vt-rec input[data-f="tOff"]:focus{background:rgb(90 169 255 / .28)}
 .vt-rec input.vt-off{width:62px}
 @media (max-width:560px){
   .vt-rec{grid-template-columns:54px 1fr auto 22px;gap:4px 10px;column-gap:10px!important;padding:8px 10px}
